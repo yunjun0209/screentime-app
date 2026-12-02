@@ -14,6 +14,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     .grayscale-mode { filter: grayscale(100%); }
+    /* 텍스트 전용 모드: 아이콘 및 시각적 장식 숨김 */
+    .text-only-mode .visual-element { display: none !important; }
+    .text-only-mode .launcher-btn { justify-content: flex-start; gap: 0.75rem; padding-top: 0.75rem; padding-bottom: 0.75rem; }
     body { -webkit-user-select: none; user-select: none; background-color: #000000; color: #ffffff; }
   </style>
 </head>
@@ -21,23 +24,32 @@
   
   <div class="max-w-xl w-full space-y-6">
 
-    <!-- 상단 헤더 & 흑백 모드 토글 -->
-    <div class="flex items-center justify-between pt-2 pb-2 border-b border-gray-800">
+    <!-- 상단 헤더 & 모드 토글 (흑백 / 텍스트 전용) -->
+    <div class="flex items-center justify-between pt-2 pb-2 border-b border-gray-800 gap-2">
       <div>
         <h1 class="text-2xl font-bold tracking-tight">스크린 타임</h1>
-        <p class="text-xs text-gray-400 mt-0.5">초과 차단 및 시간 연장형 런처</p>
+        <p class="text-xs text-gray-400 mt-0.5" id="todayDateLabel">로딩 중...</p>
       </div>
-      <button onclick="toggleGrayscale()" class="bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-semibold px-3 py-1.5 rounded-lg border border-gray-700 transition">
-        👁️ 흑백 모드
-      </button>
+      <div class="flex gap-1.5">
+        <button id="textModeBtn" onclick="toggleTextOnly()" class="bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-gray-700 transition">
+          Aa 텍스트 모드
+        </button>
+        <button id="grayModeBtn" onclick="toggleGrayscale()" class="bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-gray-700 transition">
+          👁️ 흑백 모드
+        </button>
+      </div>
     </div>
 
-    <!-- 📊 전체 사용량 요약 & 메인 비주얼 그래프 카드 -->
+    <!-- 📊 전체 사용량 요약 & 충동 방어 대시보드 -->
     <div class="bg-[#1c1c1e] p-5 rounded-2xl border border-gray-800 space-y-4 shadow-xl">
       <div class="flex justify-between items-end">
         <div>
           <p class="text-xs text-gray-400 font-medium">오늘 총 사용량</p>
           <h2 id="totalTimeBig" class="text-3xl font-black text-white mt-1 tracking-tight">0분</h2>
+        </div>
+        <div class="text-center px-3 py-1.5 bg-black/50 rounded-xl border border-gray-800">
+          <p class="text-[10px] text-gray-400">충동 방어 성공</p>
+          <p id="defendedCountDisplay" class="text-base font-black text-emerald-400 mt-0.5">0회</p>
         </div>
         <div class="text-right">
           <p class="text-xs text-gray-400 font-medium">목표 제한</p>
@@ -45,8 +57,8 @@
         </div>
       </div>
 
-      <!-- 전체 사용량 프로그레스 바 -->
-      <div class="space-y-1.5">
+      <!-- 전체 사용량 프로그레스 바 (텍스트 모드 시 숨김) -->
+      <div class="space-y-1.5 visual-element">
         <div class="w-full bg-black/60 h-3.5 rounded-full overflow-hidden border border-gray-800 p-0.5">
           <div id="totalProgressBar" class="bg-indigo-500 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
         </div>
@@ -57,11 +69,11 @@
       </div>
     </div>
 
-    <!-- 목표 시간 설정 및 (+30분, +1시간 연장 버튼) 영역 -->
+    <!-- 목표 시간 설정 및 마찰력 연장 영역 -->
     <div class="bg-[#1c1c1e] p-4 rounded-2xl border border-gray-800 space-y-3">
       <div class="flex items-center justify-between text-sm font-semibold text-gray-300">
         <span>🎯 오늘의 목표 제한 시간 관리</span>
-        <span id="dbStatus" class="text-xs text-green-400 font-mono">DB 연결됨</span>
+        <span id="dbStatus" class="text-xs text-gray-400 font-mono">동기화 대기</span>
       </div>
       
       <div class="flex items-center gap-2">
@@ -76,13 +88,13 @@
         </button>
       </div>
 
-      <!-- 목표 시간 추가 연장 버튼 -->
+      <!-- 목표 시간 추가 연장 버튼 (10초 마찰력 모달 호출) -->
       <div class="flex gap-2 pt-1">
-        <button onclick="addExtendTime(30)" class="flex-1 bg-gray-800 hover:bg-gray-700 text-indigo-300 text-xs py-2.5 rounded-xl border border-gray-700 transition font-bold">
-          + 30분 연장하기
+        <button onclick="openExtendModal(30)" class="flex-1 bg-gray-800 hover:bg-gray-700 text-indigo-300 text-xs py-2.5 rounded-xl border border-gray-700 transition font-bold">
+          + 30분 연장 (10초 대기)
         </button>
-        <button onclick="addExtendTime(60)" class="flex-1 bg-gray-800 hover:bg-gray-700 text-indigo-300 text-xs py-2.5 rounded-xl border border-gray-700 transition font-bold">
-          + 1시간 연장하기
+        <button onclick="openExtendModal(60)" class="flex-1 bg-gray-800 hover:bg-gray-700 text-indigo-300 text-xs py-2.5 rounded-xl border border-gray-700 transition font-bold">
+          + 1시간 연장 (10초 대기)
         </button>
       </div>
     </div>
@@ -95,41 +107,41 @@
       </div>
     </div>
 
-    <!-- 🌐 웹 런처 -->
+    <!-- 🌐 웹 런처 (커스텀 추가 가능) -->
     <div class="space-y-3 pt-2">
-      <h2 class="text-sm font-bold text-gray-400 uppercase tracking-wider px-1">웹 런처 (초과 시 접속 차단)</h2>
-      <div class="grid grid-cols-2 gap-2.5">
-        <button onclick="triggerAppDelay('YouTube', 'https://m.youtube.com')" class="bg-[#1c1c1e] hover:bg-gray-800 p-3.5 rounded-xl border border-gray-800 text-left transition flex items-center justify-between">
-          <span class="font-bold text-sm text-gray-200">YouTube</span>
-          <span class="text-[10px] text-rose-400 bg-rose-950/60 px-2 py-0.5 rounded border border-rose-900/50">5초 대기</span>
+      <div class="flex items-center justify-between px-1">
+        <h2 class="text-sm font-bold text-gray-400 uppercase tracking-wider">웹 런처 (초과 시 차단)</h2>
+        <button onclick="toggleAddAppForm()" class="text-xs text-indigo-400 hover:text-indigo-300 font-semibold">+ 앱 추가</button>
+      </div>
+
+      <!-- 커스텀 앱 추가 폼 -->
+      <div id="addAppForm" class="hidden bg-[#1c1c1e] p-3.5 rounded-xl border border-gray-800 space-y-2.5">
+        <div class="grid grid-cols-3 gap-2">
+          <input id="newAppName" type="text" placeholder="앱 이름 (예: X)" class="col-span-1 bg-black/50 border border-gray-700 rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none">
+          <input id="newAppUrl" type="url" placeholder="URL (https://...)" class="col-span-2 bg-black/50 border border-gray-700 rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none">
+        </div>
+        <button onclick="addCustomApp()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold py-2 rounded-lg transition">
+          런처에 등록하기
         </button>
-        <button onclick="triggerAppDelay('Instagram', 'https://www.instagram.com')" class="bg-[#1c1c1e] hover:bg-gray-800 p-3.5 rounded-xl border border-gray-800 text-left transition flex items-center justify-between">
-          <span class="font-bold text-sm text-gray-200">Instagram</span>
-          <span class="text-[10px] text-rose-400 bg-rose-950/60 px-2 py-0.5 rounded border border-rose-900/50">5초 대기</span>
-        </button>
-        <button onclick="triggerAppDelay('ChatGPT', 'https://chatgpt.com')" class="bg-[#1c1c1e] hover:bg-gray-800 p-3.5 rounded-xl border border-gray-800 text-left transition flex items-center justify-between">
-          <span class="font-bold text-sm text-gray-200">ChatGPT</span>
-          <span class="text-[10px] text-rose-400 bg-rose-950/60 px-2 py-0.5 rounded border border-rose-900/50">5초 대기</span>
-        </button>
-        <button onclick="triggerAppDelay('Netflix', 'https://www.netflix.com')" class="bg-[#1c1c1e] hover:bg-gray-800 p-3.5 rounded-xl border border-gray-800 text-left transition flex items-center justify-between">
-          <span class="font-bold text-sm text-gray-200">Netflix</span>
-          <span class="text-[10px] text-rose-400 bg-rose-950/60 px-2 py-0.5 rounded border border-rose-900/50">5초 대기</span>
-        </button>
+      </div>
+
+      <div id="launcherGrid" class="grid grid-cols-2 gap-2.5">
+        <!-- 동적 렌더링 영역 -->
       </div>
       
       <div class="pt-2 flex gap-2">
         <button onclick="resetStats()" class="w-full bg-rose-950/50 hover:bg-rose-900 text-rose-300 text-xs py-2.5 rounded-xl border border-rose-900 transition font-bold">
-          기록 초기화
+          오늘 기록 수동 초기화
         </button>
       </div>
     </div>
 
   </div>
 
-  <!-- 5초 딜레이 모달 -->
+  <!-- 5초 딜레이 모달 (앱 실행용) -->
   <div id="delayModal" class="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center hidden p-4 z-50">
     <div class="bg-[#1c1c1e] border border-gray-800 p-6 rounded-2xl max-w-sm w-full text-center space-y-4 shadow-2xl">
-      <div id="modalIcon" class="text-4xl animate-pulse">🛑</div>
+      <div id="modalIcon" class="text-4xl animate-pulse visual-element">🛑</div>
       <h3 id="modalTitle" class="text-xl font-bold text-rose-400"><span id="targetAppName">사이트</span> 접속 대기</h3>
       <p id="modalDesc" class="text-xs text-gray-300 leading-relaxed">
         습관적으로 접속하려는 것은 아닌가요?<br>
@@ -142,10 +154,34 @@
       </div>
 
       <div class="flex gap-2">
-        <button onclick="cancelAppExecution()" class="flex-1 bg-gray-800 hover:bg-gray-700 text-white font-semibold py-3 rounded-xl transition text-sm">
-          포기하기
+        <button onclick="cancelAppExecution(true)" class="flex-1 bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 border border-emerald-700/50 font-semibold py-3 rounded-xl transition text-sm">
+          포기하기 (+1 방어)
         </button>
         <button id="proceedBtn" disabled onclick="confirmAppExecution()" class="flex-1 bg-indigo-600 text-white font-semibold py-3 rounded-xl opacity-40 cursor-not-allowed transition text-sm">
+          대기 중...
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10초 마찰력 모달 (목표 시간 연장용) -->
+  <div id="extendModal" class="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center hidden p-4 z-50">
+    <div class="bg-[#1c1c1e] border border-gray-800 p-6 rounded-2xl max-w-sm w-full text-center space-y-4 shadow-2xl">
+      <h3 class="text-lg font-bold text-amber-400">⚠️ 목표 시간 <span id="extendAmountLabel">30</span>분 연장</h3>
+      <p class="text-xs text-gray-300 leading-relaxed">
+        정말로 지금 이 시간이 더 필요한가요?<br>
+        연장 사유를 적고 <strong>10초</strong>를 기다려야 승인됩니다.
+      </p>
+      <input id="extendReasonInput" type="text" placeholder="연장 사유 입력 (예: 강의 시청)" class="w-full bg-black/50 border border-gray-700 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none">
+      <div class="py-2 bg-black/40 rounded-xl border border-gray-800">
+        <span id="extendCountdownText" class="text-4xl font-black text-amber-400 font-mono">10</span>
+        <p class="text-[11px] text-gray-500 mt-1">초 후 연장 승인 가능</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="closeExtendModal()" class="flex-1 bg-gray-800 hover:bg-gray-700 text-white font-semibold py-3 rounded-xl transition text-sm">
+          취소
+        </button>
+        <button id="confirmExtendBtn" disabled onclick="confirmExtendTime()" class="flex-1 bg-amber-600 text-white font-semibold py-3 rounded-xl opacity-40 cursor-not-allowed transition text-sm">
           대기 중...
         </button>
       </div>
@@ -160,16 +196,26 @@
       supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     } catch (e) {}
 
-    let appUsageData = {
-      'YouTube': { minutes: 0, icon: '▶️' },
-      'Instagram': { minutes: 0, icon: '📸' },
-      'ChatGPT': { minutes: 0, icon: '🤖' },
-      'Netflix': { minutes: 0, icon: '🎬' }
+    const DEFAULT_APPS = {
+      'YouTube': { minutes: 0, icon: '▶️', url: 'https://m.youtube.com', isDefault: true },
+      'Instagram': { minutes: 0, icon: '📸', url: 'https://www.instagram.com', isDefault: true },
+      'ChatGPT': { minutes: 0, icon: '🤖', url: 'https://chatgpt.com', isDefault: true },
+      'Netflix': { minutes: 0, icon: '🎬', url: 'https://www.netflix.com', isDefault: true }
     };
 
+    let appUsageData = JSON.parse(JSON.stringify(DEFAULT_APPS));
+    let defendedCount = 0;
     let currentAppUrl = '';
     let currentTargetAppKey = 'YouTube';
     let isTimeExceeded = false;
+    let isSettlementProcessing = false;
+
+    // 한국 표준시(KST) 기준 오늘 날짜 문자열 (YYYY-MM-DD)
+    function getKSTDateString() {
+      const now = new Date();
+      const kst = new Date(now.getTime() + (9 * 60 * 60 * 1000));
+      return kst.toISOString().split('T')[0];
+    }
 
     function formatTime(totalMinutes) {
       const h = Math.floor(totalMinutes / 60);
@@ -186,23 +232,69 @@
       renderScreenTimeList();
     }
 
-    // 목표 시간 연장 기능 (+30분, +1시간)
-    function addExtendTime(minsToAdd) {
+    // --- 10초 마찰력 연장 모달 로직 ---
+    let extendTimer = null;
+    let extendSecondsLeft = 10;
+    let pendingExtendMins = 0;
+
+    function openExtendModal(minsToAdd) {
+      pendingExtendMins = minsToAdd;
+      document.getElementById('extendAmountLabel').innerText = minsToAdd;
+      document.getElementById('extendReasonInput').value = '';
+      document.getElementById('extendModal').classList.remove('hidden');
+
+      const btn = document.getElementById('confirmExtendBtn');
+      const countEl = document.getElementById('extendCountdownText');
+      extendSecondsLeft = 10;
+      countEl.innerText = extendSecondsLeft;
+      btn.disabled = true;
+      btn.className = "flex-1 bg-amber-600 text-white font-semibold py-3 rounded-xl opacity-40 cursor-not-allowed transition text-sm";
+      btn.innerText = "대기 중...";
+
+      if (extendTimer) clearInterval(extendTimer);
+      extendTimer = setInterval(() => {
+        extendSecondsLeft--;
+        countEl.innerText = extendSecondsLeft;
+        if (extendSecondsLeft <= 0) {
+          clearInterval(extendTimer);
+          btn.disabled = false;
+          btn.className = "flex-1 bg-amber-600 hover:bg-amber-500 text-white font-semibold py-3 rounded-xl cursor-pointer transition text-sm";
+          btn.innerText = "연장 승인";
+        }
+      }, 1000);
+    }
+
+    function closeExtendModal() {
+      if (extendTimer) clearInterval(extendTimer);
+      document.getElementById('extendModal').classList.add('hidden');
+    }
+
+    function confirmExtendTime() {
+      const reason = document.getElementById('extendReasonInput').value.trim();
+      if (!reason) {
+        alert("연장 사유를 한 줄이라도 입력해야 연장할 수 있습니다.");
+        return;
+      }
       let h = parseInt(document.getElementById('targetHours').value) || 0;
       let m = parseInt(document.getElementById('targetMinutes').value) || 0;
+      let totalMins = (h * 60) + m + pendingExtendMins;
       
-      let totalMins = (h * 60) + m + minsToAdd;
       document.getElementById('targetHours').value = Math.floor(totalMins / 60);
       document.getElementById('targetMinutes').value = totalMins % 60;
       
+      closeExtendModal();
       updateTargetPreview();
       saveTargetToSupabase();
     }
 
+    // --- 렌더링 (최다 사용 앱 + 웹 런처) ---
     function renderScreenTimeList() {
       const container = document.getElementById('appListContainer');
-      if (!container) return;
+      const launcherGrid = document.getElementById('launcherGrid');
+      if (!container || !launcherGrid) return;
+
       container.innerHTML = '';
+      launcherGrid.innerHTML = '';
 
       const sortedApps = Object.entries(appUsageData).sort((a, b) => b[1].minutes - a[1].minutes);
       
@@ -210,6 +302,7 @@
       sortedApps.forEach(([_, info]) => { totalMinsAll += info.minutes; });
 
       document.getElementById('totalTimeBig').innerText = formatTime(totalMinsAll);
+      document.getElementById('defendedCountDisplay').innerText = `${defendedCount}회`;
 
       const targetH = parseInt(document.getElementById('targetHours').value) || 0;
       const targetM = parseInt(document.getElementById('targetMinutes').value) || 0;
@@ -236,14 +329,14 @@
 
       const maxAppMins = Math.max(...sortedApps.map(item => item[1].minutes), 120);
 
+      // 1. 최다 사용 앱 리스트 렌더링
       sortedApps.forEach(([appName, info]) => {
         const percent = Math.min(Math.round((info.minutes / maxAppMins) * 100), 100);
-
         const row = document.createElement('div');
         row.className = "p-3.5 flex items-center justify-between hover:bg-gray-800/50 transition";
         row.innerHTML = `
-          <div class="flex items-center gap-3 flex-1 pr-4">
-            <div class="w-9 h-9 rounded-xl bg-gray-800 flex items-center justify-center text-lg border border-gray-700 shadow-inner">
+          <div class="flex items-center gap-3 flex-1 pr-2">
+            <div class="visual-element w-9 h-9 rounded-xl bg-gray-800 flex items-center justify-center text-lg border border-gray-700 shadow-inner">
               ${info.icon}
             </div>
             <div class="flex-1 space-y-1">
@@ -251,73 +344,192 @@
                 <span class="font-bold text-gray-100">${appName}</span>
                 <span class="text-xs font-mono text-gray-400">${formatTime(info.minutes)}</span>
               </div>
-              <div class="w-full bg-black/60 h-2 rounded-full overflow-hidden border border-gray-800">
+              <div class="visual-element w-full bg-black/60 h-2 rounded-full overflow-hidden border border-gray-800">
                 <div class="bg-indigo-500 h-full rounded-full transition-all duration-500" style="width: ${percent}%"></div>
               </div>
             </div>
           </div>
-          <span class="text-gray-500 text-sm font-bold">›</span>
         `;
         container.appendChild(row);
       });
 
+      // 2. 웹 런처 버튼 그리드 렌더링
+      Object.entries(appUsageData).forEach(([appName, info]) => {
+        const btnWrap = document.createElement('div');
+        btnWrap.className = "relative group";
+        btnWrap.innerHTML = `
+          <button onclick="triggerAppDelay('${appName}', '${info.url}')" class="launcher-btn w-full bg-[#1c1c1e] hover:bg-gray-800 p-3.5 rounded-xl border border-gray-800 text-left transition flex items-center justify-between">
+            <span class="font-bold text-sm text-gray-200 truncate">${appName}</span>
+            <span class="visual-element text-[10px] text-rose-400 bg-rose-950/60 px-2 py-0.5 rounded border border-rose-900/50 shrink-0">5초 대기</span>
+          </button>
+          ${!info.isDefault ? `<button onclick="removeCustomApp('${appName}')" class="absolute -top-1.5 -right-1.5 bg-gray-700 hover:bg-rose-600 text-white text-[10px] w-5 h-5 rounded-full flex items-center justify-center shadow">✕</button>` : ''}
+        `;
+        launcherGrid.appendChild(btnWrap);
+      });
+
+      saveLocalState();
+    }
+
+    function saveLocalState() {
       try {
-        localStorage.setItem('screentime_app_usage_v13', JSON.stringify(appUsageData));
+        localStorage.setItem('screentime_state_v14', JSON.stringify({
+          date: getKSTDateString(),
+          apps: appUsageData,
+          defendedCount: defendedCount
+        }));
       } catch(e){}
     }
 
-    window.addEventListener('pageshow', function(event) {
+    // --- 커스텀 앱 추가/삭제 ---
+    function toggleAddAppForm() {
+      document.getElementById('addAppForm').classList.toggle('hidden');
+    }
+
+    function addCustomApp() {
+      const name = document.getElementById('newAppName').value.trim();
+      let url = document.getElementById('newAppUrl').value.trim();
+      if (!name || !url) return;
+      if (!url.startsWith('http://') && !url.startsWith('https://')) {
+        url = 'https://' + url;
+      }
+      appUsageData[name] = { minutes: 0, icon: '🌐', url: url, isDefault: false };
+      document.getElementById('newAppName').value = '';
+      document.getElementById('newAppUrl').value = '';
+      document.getElementById('addAppForm').classList.add('hidden');
+      renderScreenTimeList();
+    }
+
+    function removeCustomApp(appName) {
+      delete appUsageData[appName];
+      renderScreenTimeList();
+    }
+
+    // --- iOS 정밀 체류 시간 정산 로직 (pageshow + visibilitychange + focus) ---
+    function settleBackgroundUsage() {
+      if (isSettlementProcessing) return;
       const leftTime = localStorage.getItem('dopamine_left_time');
       const activeApp = localStorage.getItem('dopamine_active_app');
 
       if (leftTime && activeApp) {
+        isSettlementProcessing = true;
         const durationSec = Math.floor((Date.now() - parseInt(leftTime, 10)) / 1000);
-        const durationMins = Math.max(Math.round(durationSec / 60), 1);
-
-        if (durationSec > 5 && appUsageData[activeApp]) {
+        
+        if (durationSec >= 5 && appUsageData[activeApp]) {
+          const durationMins = Math.max(Math.round(durationSec / 60), 1);
           appUsageData[activeApp].minutes += durationMins;
           renderScreenTimeList();
         }
 
         localStorage.removeItem('dopamine_left_time');
         localStorage.removeItem('dopamine_active_app');
+        setTimeout(() => { isSettlementProcessing = false; }, 300);
+      }
+    }
+
+    window.addEventListener('pageshow', settleBackgroundUsage);
+    window.addEventListener('focus', settleBackgroundUsage);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        settleBackgroundUsage();
       }
     });
 
-    window.addEventListener('DOMContentLoaded', () => {
-      const saved = localStorage.getItem('screentime_app_usage_v13');
-      if (saved) {
-        try { appUsageData = JSON.parse(saved); } catch(e){}
+    // --- 초기 로드 및 Supabase SELECT 연동 ---
+    window.addEventListener('DOMContentLoaded', async () => {
+      const todayStr = getKSTDateString();
+      document.getElementById('todayDateLabel').innerText = `${todayStr} · 초과 차단 및 마찰력 런처`;
+
+      const savedRaw = localStorage.getItem('screentime_state_v14');
+      if (savedRaw) {
+        try {
+          const parsed = JSON.parse(savedRaw);
+          if (parsed.date === todayStr) {
+            appUsageData = parsed.apps || appUsageData;
+            defendedCount = parsed.defendedCount || 0;
+          } else {
+            // 날짜가 바뀌었으면 커스텀 앱 목록만 유지하고 시간/방어 횟수 초기화
+            const preservedApps = {};
+            for (const [k, v] of Object.entries(parsed.apps || DEFAULT_APPS)) {
+              preservedApps[k] = { ...v, minutes: 0 };
+            }
+            appUsageData = preservedApps;
+            defendedCount = 0;
+          }
+        } catch(e){}
       }
+
+      await loadTargetFromSupabase();
       updateTargetPreview();
     });
 
-    function toggleGrayscale() {
-      document.getElementById('appBody').classList.toggle('grayscale-mode');
-    }
-
-    async function saveTargetToSupabase() {
-      const hours = document.getElementById('targetHours').value;
-      const minutes = document.getElementById('targetMinutes').value;
+    async function loadTargetFromSupabase() {
       const dbStatus = document.getElementById('dbStatus');
-      dbStatus.innerText = "저장 중...";
+      if (!supabaseClient) {
+        dbStatus.innerText = "로컬 모드";
+        return;
+      }
       try {
-        if (supabaseClient) {
-          await supabaseClient.from('screentime_settings').upsert([{ id: 1, target_hours: parseInt(hours), target_minutes: parseInt(minutes), updated_at: new Date() }]);
+        const { data, error } = await supabaseClient
+          .from('screentime_settings')
+          .select('target_hours, target_minutes')
+          .eq('id', 1)
+          .single();
+
+        if (error) throw error;
+        if (data) {
+          document.getElementById('targetHours').value = data.target_hours ?? 2;
+          document.getElementById('targetMinutes').value = data.target_minutes ?? 30;
+          dbStatus.innerText = "DB 동기화됨";
+          dbStatus.className = "text-xs text-green-400 font-mono";
         }
-        dbStatus.innerText = "DB 연결됨";
       } catch (e) {
-        dbStatus.innerText = "DB 연결됨";
+        dbStatus.innerText = "로컬 저장 중";
+        dbStatus.className = "text-xs text-amber-400 font-mono";
       }
     }
 
+    async function saveTargetToSupabase() {
+      const hours = parseInt(document.getElementById('targetHours').value) || 0;
+      const minutes = parseInt(document.getElementById('targetMinutes').value) || 0;
+      const dbStatus = document.getElementById('dbStatus');
+      dbStatus.innerText = "저장 중...";
+      try {
+        if (!supabaseClient) throw new Error("No client");
+        const { error } = await supabaseClient
+          .from('screentime_settings')
+          .upsert([{ id: 1, target_hours: hours, target_minutes: minutes, updated_at: new Date().toISOString() }])
+          .select();
+        if (error) throw error;
+        dbStatus.innerText = "DB 동기화됨";
+        dbStatus.className = "text-xs text-green-400 font-mono";
+      } catch (e) {
+        dbStatus.innerText = "로컬 저장됨 (DB 미연결)";
+        dbStatus.className = "text-xs text-amber-400 font-mono";
+      }
+    }
+
+    // --- 화면 모드 토글 ---
+    function toggleGrayscale() {
+      document.getElementById('appBody').classList.toggle('grayscale-mode');
+      const btn = document.getElementById('grayModeBtn');
+      const isActive = document.getElementById('appBody').classList.contains('grayscale-mode');
+      btn.classList.toggle('border-indigo-500', isActive);
+    }
+
+    function toggleTextOnly() {
+      document.getElementById('appBody').classList.toggle('text-only-mode');
+      const btn = document.getElementById('textModeBtn');
+      const isActive = document.getElementById('appBody').classList.contains('text-only-mode');
+      btn.classList.toggle('border-indigo-500', isActive);
+    }
+
+    // --- 5초 딜레이 모달 로직 ---
     let countdownTimer = null;
     let secondsLeft = 5;
 
     function triggerAppDelay(appName, webUrl) {
       currentTargetAppKey = appName;
       currentAppUrl = webUrl;
-      document.getElementById('targetAppName').innerText = appName;
       document.getElementById('delayModal').classList.remove('hidden');
       
       const proceedBtn = document.getElementById('proceedBtn');
@@ -326,7 +538,6 @@
       const modalTitle = document.getElementById('modalTitle');
       const modalDesc = document.getElementById('modalDesc');
 
-      // [핵심 차단 로직] 목표 시간이 초과된 경우
       if (isTimeExceeded) {
         modalIcon.innerText = "🚫";
         modalTitle.innerText = "접속 차단됨";
@@ -338,7 +549,6 @@
         return;
       }
 
-      // 정상 대기 모드
       modalIcon.innerText = "🛑";
       modalTitle.innerHTML = `<span id="targetAppName">${appName}</span> 접속 대기`;
       modalDesc.innerHTML = `습관적으로 접속하려는 것은 아닌가요?<br><strong>5초 동안 스스로에게 질문해 보세요.</strong>`;
@@ -364,26 +574,28 @@
       }, 1000);
     }
 
-    function cancelAppExecution() {
+    function cancelAppExecution(countDefense = false) {
       if (countdownTimer) clearInterval(countdownTimer);
       document.getElementById('delayModal').classList.add('hidden');
+      if (countDefense && !isTimeExceeded) {
+        defendedCount++;
+        renderScreenTimeList();
+      }
     }
 
     function resetStats() {
       for (let key in appUsageData) {
         appUsageData[key].minutes = 0;
       }
+      defendedCount = 0;
       renderScreenTimeList();
     }
 
     function confirmAppExecution() {
-      if (isTimeExceeded) return; // 초과 시 실행 방지 안전장치
-      
+      if (isTimeExceeded) return;
       document.getElementById('delayModal').classList.add('hidden');
-      
       localStorage.setItem('dopamine_left_time', Date.now().toString());
       localStorage.setItem('dopamine_active_app', currentTargetAppKey);
-
       window.open(currentAppUrl, '_blank');
     }
   </script>
