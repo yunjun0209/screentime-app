@@ -69,7 +69,7 @@
       </div>
     </div>
 
-    <!-- 목표 시간 설정 및 마찰력 연장 영역 -->
+    <!-- 목표 시간 설정, 단축 및 마찰력 연장 영역 -->
     <div class="bg-[#1c1c1e] p-4 rounded-2xl border border-gray-800 space-y-3">
       <div class="flex items-center justify-between text-sm font-semibold text-gray-300">
         <span>🎯 오늘의 목표 제한 시간 관리</span>
@@ -88,12 +88,18 @@
         </button>
       </div>
 
-      <!-- 목표 시간 추가 연장 버튼 (10초 마찰력 모달 호출) -->
-      <div class="flex gap-2 pt-1">
-        <button onclick="openExtendModal(30)" class="flex-1 bg-gray-800 hover:bg-gray-700 text-indigo-300 text-xs py-2.5 rounded-xl border border-gray-700 transition font-bold">
+      <!-- 목표 시간 단축 및 추가 연장 버튼 -->
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button onclick="reduceTargetTime(30)" class="bg-gray-800 hover:bg-gray-700 text-emerald-300 text-xs py-2.5 rounded-xl border border-gray-700 transition font-bold">
+          - 30분 줄이기
+        </button>
+        <button onclick="reduceTargetTime(60)" class="bg-gray-800 hover:bg-gray-700 text-emerald-300 text-xs py-2.5 rounded-xl border border-gray-700 transition font-bold">
+          - 1시간 줄이기
+        </button>
+        <button onclick="openExtendModal(30)" class="bg-gray-800 hover:bg-gray-700 text-indigo-300 text-xs py-2.5 rounded-xl border border-gray-700 transition font-bold">
           + 30분 연장 (10초 대기)
         </button>
-        <button onclick="openExtendModal(60)" class="flex-1 bg-gray-800 hover:bg-gray-700 text-indigo-300 text-xs py-2.5 rounded-xl border border-gray-700 transition font-bold">
+        <button onclick="openExtendModal(60)" class="bg-gray-800 hover:bg-gray-700 text-indigo-300 text-xs py-2.5 rounded-xl border border-gray-700 transition font-bold">
           + 1시간 연장 (10초 대기)
         </button>
       </div>
@@ -232,6 +238,19 @@
       renderScreenTimeList();
     }
 
+    // 목표 시간 단축 기능 (-30분, -1시간)
+    function reduceTargetTime(minsToReduce) {
+      let h = parseInt(document.getElementById('targetHours').value) || 0;
+      let m = parseInt(document.getElementById('targetMinutes').value) || 0;
+
+      const nextTotalMins = Math.max((h * 60) + m - minsToReduce, 0);
+      document.getElementById('targetHours').value = Math.floor(nextTotalMins / 60);
+      document.getElementById('targetMinutes').value = nextTotalMins % 60;
+
+      updateTargetPreview();
+      saveTargetToSupabase();
+    }
+
     // --- 10초 마찰력 연장 모달 로직 ---
     let extendTimer = null;
     let extendSecondsLeft = 10;
@@ -329,7 +348,6 @@
 
       const maxAppMins = Math.max(...sortedApps.map(item => item[1].minutes), 120);
 
-      // 1. 최다 사용 앱 리스트 렌더링
       sortedApps.forEach(([appName, info]) => {
         const percent = Math.min(Math.round((info.minutes / maxAppMins) * 100), 100);
         const row = document.createElement('div');
@@ -353,7 +371,6 @@
         container.appendChild(row);
       });
 
-      // 2. 웹 런처 버튼 그리드 렌더링
       Object.entries(appUsageData).forEach(([appName, info]) => {
         const btnWrap = document.createElement('div');
         btnWrap.className = "relative group";
@@ -380,7 +397,6 @@
       } catch(e){}
     }
 
-    // --- 커스텀 앱 추가/삭제 ---
     function toggleAddAppForm() {
       document.getElementById('addAppForm').classList.toggle('hidden');
     }
@@ -404,7 +420,7 @@
       renderScreenTimeList();
     }
 
-    // --- iOS 정밀 체류 시간 정산 로직 (pageshow + visibilitychange + focus) ---
+    // --- iOS 정밀 체류 시간 정산 로직 ---
     function settleBackgroundUsage() {
       if (isSettlementProcessing) return;
       const leftTime = localStorage.getItem('dopamine_left_time');
@@ -447,7 +463,6 @@
             appUsageData = parsed.apps || appUsageData;
             defendedCount = parsed.defendedCount || 0;
           } else {
-            // 날짜가 바뀌었으면 커스텀 앱 목록만 유지하고 시간/방어 횟수 초기화
             const preservedApps = {};
             for (const [k, v] of Object.entries(parsed.apps || DEFAULT_APPS)) {
               preservedApps[k] = { ...v, minutes: 0 };
@@ -508,7 +523,6 @@
       }
     }
 
-    // --- 화면 모드 토글 ---
     function toggleGrayscale() {
       document.getElementById('appBody').classList.toggle('grayscale-mode');
       const btn = document.getElementById('grayModeBtn');
@@ -523,7 +537,6 @@
       btn.classList.toggle('border-indigo-500', isActive);
     }
 
-    // --- 5초 딜레이 모달 로직 ---
     let countdownTimer = null;
     let secondsLeft = 5;
 
